@@ -1185,8 +1185,9 @@ class Row:
     def color_text(self, col, box):
         if col.kind != "comment":
             return
-        n, mx = len(box.get("1.0", "end-1c")), self.app.values["appreciationMax"]
-        box.configure(bg=P["bad"] if n > mx else P["surface"], fg=P["bad_text"] if n > mx else P["text"])
+        v = self.app.values
+        level = appreciation.length_level(len(box.get("1.0", "end-1c")), v["appreciationMax"], v["appreciationLimite"])
+        box.configure(bg=P[level] if level else P["surface"], fg=P[level + "_text"] if level else P["text"])
 
     # ---------- modification sur place ----------
     def _inline(self, widget, text, commit, multiline=False):

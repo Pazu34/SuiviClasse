@@ -317,8 +317,12 @@ export function suggestions(settings, student, t, scale = 20, values = null) {
 /** Phrases d'un texte (coupées après . ! ? …). */
 export const sentences = (text) => text.split(/(?<=[.!?…])\s+/).map((s) => s.trim()).filter(Boolean);
 
+/** Alerte de longueur : "" (dans la cible), "warn" (au-delà de la longueur visée) ou "bad" (au-delà de la limite à ne pas dépasser,
+ *  jamais inférieure à la cible). Voir suiviclasse/appreciation.py : length_level. */
+export const lengthLevel = (n, target = 255, limit = 360) => (n > Math.max(limit, target) ? "bad" : n > target ? "warn" : "");
+
 /** Relecture des appréciations de la période t : [lignes, résumé] (voir suiviclasse/appreciation.py : review). */
-export function review(cls, t, maxLen = 255) {
+export function review(cls, t, maxLen = 255, limit = 360) {
   const key = String(t);
   const texts = Object.fromEntries(cls.eleves.map((s) => [s.id, collapse(String(s.comms[key] === undefined || s.comms[key] === null ? "" : s.comms[key]))]));
   const count = new Map();
@@ -338,8 +342,8 @@ export function review(cls, t, maxLen = 255) {
       if (found.has(p) && !others.includes(p)) others.push(p);
     }
     const len = Array.from(text).length;
-    return { id: s.id, nom: s.nom, prenom: s.prenom, note: s.notes[key] === undefined ? null : s.notes[key], texte: text, longueur: len, vide: !text, trop_long: len > maxLen, repetees: repeated, autres_prenoms: others };
+    return { id: s.id, nom: s.nom, prenom: s.prenom, note: s.notes[key] === undefined ? null : s.notes[key], texte: text, longueur: len, vide: !text, longue: lengthLevel(len, maxLen, limit) === "warn", trop_long: lengthLevel(len, maxLen, limit) === "bad", repetees: repeated, autres_prenoms: others };
   });
   const n = (f) => rows.filter(f).length;
-  return [rows, { total: rows.length, vides: n((r) => r.vide), trop_longs: n((r) => r.trop_long), repetees: n((r) => r.repetees.length), prenoms: n((r) => r.autres_prenoms.length) }];
+  return [rows, { total: rows.length, vides: n((r) => r.vide), longues: n((r) => r.longue), trop_longs: n((r) => r.trop_long), repetees: n((r) => r.repetees.length), prenoms: n((r) => r.autres_prenoms.length) }];
 }

@@ -1,4 +1,5 @@
 // Fiche d'un élève : feuille latérale (identité, infos, notes et commentaires de chaque période, autres colonnes, journal daté).
+import * as A from "../core/appreciation.js";
 import * as C from "../core/columns.js";
 import { noteText } from "../core/exchange.js";
 import * as M from "../core/model.js";
@@ -61,7 +62,7 @@ export function openStudentSheet(app, cls, s) {
     const stats = h("div", { class: "stats" });
     const counter = h("div", { class: "hint", style: { textAlign: "right" } });
     const comm = h("textarea", { rows: 3, value: s.comms[k] });
-    const upd = () => { const n = Array.from(comm.value).length, mx = app.values.appreciationMax; counter.textContent = `${n} / ${mx}`; counter.style.color = n > mx ? "var(--bad-text)" : ""; };
+    const upd = () => { const n = Array.from(comm.value).length, mx = app.values.appreciationMax, level = A.lengthLevel(n, mx, app.values.appreciationLimite); counter.textContent = `${n} / ${mx}`; counter.style.color = level === "bad" ? "var(--bad-text)" : level === "warn" ? "var(--warn-text)" : ""; };
     comm.addEventListener("input", upd); upd();
     comm.addEventListener("change", () => { if (comm.value !== s.comms[k]) { s.comms[k] = comm.value; commit(); } });
     note.addEventListener("change", () => {

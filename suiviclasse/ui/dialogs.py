@@ -3,7 +3,7 @@ import copy
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from .. import columns, exchange, model
+from .. import appreciation, columns, exchange, model
 from ..vault import NeedPasswordError, WrongPasswordError
 from .table import direct_levels, parse_grade
 from .theme import P
@@ -292,8 +292,10 @@ class StudentWindow(Dialog):
             self.app.rebuild_view()
 
     def update_counter(self, k):
-        n, mx = len(self.comms[k].get("1.0", "end-1c")), self.app.values["appreciationMax"]
-        self.counters[k].configure(text=f"{n} / {mx}", foreground=P["bad_text"] if n > mx else P["muted"])
+        v = self.app.values
+        n, mx = len(self.comms[k].get("1.0", "end-1c")), v["appreciationMax"]
+        level = appreciation.length_level(n, mx, v["appreciationLimite"])
+        self.counters[k].configure(text=f"{n} / {mx}", foreground=P[level + "_text"] if level else P["muted"])
 
     # ---------- enregistrement des champs ----------
     def changed(self):
@@ -594,10 +596,10 @@ class ExportDialog(Dialog):
             self.warn.configure(text="Cochez au moins un champ.")
             return None
         delim = "\t" if self.sep.current() == 0 else ";"
-        mx = self.app.values["appreciationMax"]
+        mx = max(self.app.values["appreciationLimite"], self.app.values["appreciationMax"])
         text, too_long = exchange.build_export(self.cls, fields, int(self.t.get()), self.header.get(), delim, mx, model.stats,
                                              self.app.per["prefix"], self.app.per["word"], self.extras)
-        self.warn.configure(text=f"⚠ Appréciation(s) de plus de {mx} caractères (PRONOTE les refuserait ou les tronquerait) : "
+        self.warn.configure(text=f"⚠ Appréciation(s) de plus de {mx} caractères (au-delà de la limite fixée dans les préférences) : "
                                  + ", ".join(too_long) if too_long else "")
         return text, delim
 

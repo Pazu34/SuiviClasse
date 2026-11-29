@@ -581,9 +581,15 @@ def sentences(text):
     return [s.strip() for s in re.split(r"(?<=[.!?…])\s+", text) if s.strip()]
 
 
-def review(cls, t, max_len=255):
+def length_level(n, target=255, limit=360):
+    """Alerte de longueur d'une appréciation de n caractères : '' (dans la cible), 'warn' (au-delà de la longueur visée : PRONOTE l'accepte
+    souvent, mais mieux vaut abréger) ou 'bad' (au-delà de la limite à ne pas dépasser). La limite n'est jamais inférieure à la cible."""
+    return "bad" if n > max(limit, target) else "warn" if n > target else ""
+
+
+def review(cls, t, max_len=255, limit=360):
     """Relecture des appréciations de la période t : une ligne par élève, dans l'ordre de la classe, avec les alertes :
-    vide, trop longue, phrases utilisées dans au moins 3 appréciations, prénoms d'autres élèves de la classe (oubli à corriger).
+    vide, un peu longue (au-delà de max_len), trop longue (au-delà de limit), phrases utilisées dans au moins 3 appréciations, prénoms d'autres élèves de la classe (oubli à corriger).
     Retourne (lignes, résumé)."""
     key = str(t)
     texts = {s["id"]: " ".join(str(s["comms"].get(key, "")).split()) for s in cls["eleves"]}
@@ -608,8 +614,9 @@ def review(cls, t, max_len=255):
             if p in words and p not in others:
                 others.append(p)
         rows.append({"id": s["id"], "nom": s["nom"], "prenom": s["prenom"], "note": s["notes"].get(key), "texte": text, "longueur": len(text),
-                     "vide": not text, "trop_long": len(text) > max_len, "repetees": repeated, "autres_prenoms": others})
-    summary = {"total": len(rows), "vides": sum(r["vide"] for r in rows), "trop_longs": sum(r["trop_long"] for r in rows),
+                     "vide": not text, "longue": length_level(len(text), max_len, limit) == "warn",
+                     "trop_long": length_level(len(text), max_len, limit) == "bad", "repetees": repeated, "autres_prenoms": others})
+    summary = {"total": len(rows), "vides": sum(r["vide"] for r in rows), "longues": sum(r["longue"] for r in rows), "trop_longs": sum(r["trop_long"] for r in rows),
                "repetees": sum(bool(r["repetees"]) for r in rows), "prenoms": sum(bool(r["autres_prenoms"]) for r in rows)}
     return rows, summary
 

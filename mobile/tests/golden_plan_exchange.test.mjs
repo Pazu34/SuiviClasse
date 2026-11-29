@@ -415,13 +415,13 @@ print(json.dumps([[sorted(A.auto_hits(st, v, s, t)), A.auto_keywords(st, v, s, t
   e[4].comms["1"] = "Léa progresse.  Éloïse aussi.\nEmma est ici. Bien.";
   e[5].comms["1"] = "  ";
   e[6].comms["2"] = "autre période";
-  const cases = [[1, 255], [1, 50], [2, 255], [3, 0]];
+  const cases = [[1, 255, 360], [1, 50, 100], [1, 50, 20], [1, 300, 310], [2, 255, 360], [3, 0, 0]];
   const rv = py(`
 import json, sys
 from suiviclasse import appreciation as A
 d = json.load(sys.stdin)
-print(json.dumps([A.review(d["cls"], t, m) for t, m in d["cases"]]))`, { cls, cases });
-  cases.forEach(([t, m], i) => same(A.review(cls, t, m), rv[i], `relecture ${t}/${m}`));
+print(json.dumps([A.review(d["cls"], t, m, l) for t, m, l in d["cases"]]))`, { cls, cases });
+  cases.forEach(([t, m, l], i) => same(A.review(cls, t, m, l), rv[i], `relecture ${t}/${m}/${l}`));
   same(A.sentences("Un. Deux ! Trois ? Fin…  Dernier"), ["Un.", "Deux !", "Trois ?", "Fin…", "Dernier"]);
 });
 

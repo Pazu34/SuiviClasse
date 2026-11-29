@@ -34,7 +34,8 @@ export const SCHEMA = [
     options: [["oui", "Oui"], ["non", "Non"]] },
   { key: "appAbreviations", group: "Bulletins", label: "Appréciations : remplacer les abréviations (tb → très bien)", type: "choice", default: "oui",
     options: [["oui", "Oui"], ["non", "Non"]] },
-  { key: "appreciationMax", group: "Bulletins", label: "Appréciation : longueur max.", type: "int", min: 50, max: 5000, default: 255, unit: "caractères (PRONOTE : 255)" },
+  { key: "appreciationMax", group: "Bulletins", label: "Appréciation : longueur visée", type: "int", min: 50, max: 5000, default: 255, unit: "caractères (PRONOTE : 255) — orange au-delà" },
+  { key: "appreciationLimite", group: "Bulletins", label: "Appréciation : longueur à ne pas dépasser", type: "int", min: 50, max: 5000, default: 360, unit: "caractères — rouge au-delà" },
   { key: "autoLockMinutes", group: "Sécurité", label: "Verrouiller après", type: "int", min: 0, max: 240, default: 15, unit: "min d’inactivité (0 = jamais)" },
 ];
 

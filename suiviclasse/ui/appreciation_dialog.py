@@ -365,8 +365,11 @@ class AppreciationDialog(Dialog):
         return "break"
 
     def update_counter(self):
-        n, mx = len(" ".join(self.text.get("1.0", "end-1c").split())), self.app.values["appreciationMax"]
-        self.counter.configure(text=f"{n} / {mx} caractères", foreground=P["bad_text"] if n > mx else P["muted"])
+        v = self.app.values
+        n, mx = len(" ".join(self.text.get("1.0", "end-1c").split())), v["appreciationMax"]
+        level = A.length_level(n, mx, v["appreciationLimite"])
+        self.counter.configure(text=f"{n} / {mx} caractères" + (f" (à ne pas dépasser : {max(v['appreciationLimite'], mx)})" if level == "bad" else ""),
+                               foreground=P[level + "_text"] if level else P["muted"])
 
     def save(self):
         if not self.students:
@@ -663,15 +666,15 @@ class ReviewDialog(Dialog):
                 root.unbind(ev)
 
     def refresh(self):
-        mx = self.app.values["appreciationMax"]
-        rows, sm = A.review(self.cls, self.t, mx)
+        mx, lim = self.app.values["appreciationMax"], max(self.app.values["appreciationLimite"], self.app.values["appreciationMax"])
+        rows, sm = A.review(self.cls, self.t, mx, lim)
         y = self.canvas.yview()[0]
         for w in self.inner.winfo_children():
             w.destroy()
         self.wrapped = []
         word = self.app.per["prefix"] + str(self.t)
         bits = [f"{sm['total']} élèves ({word})"]
-        for n, one, many in ((sm["vides"], "à écrire", "à écrire"), (sm["trop_longs"], "trop longue", "trop longues"),
+        for n, one, many in ((sm["vides"], "à écrire", "à écrire"), (sm["longues"], "un peu longue", "un peu longues"), (sm["trop_longs"], "trop longue", "trop longues"),
                              (sm["repetees"], "avec une phrase répétée", "avec une phrase répétée"), (sm["prenoms"], "avec un prénom d'un autre élève", "avec un prénom d'un autre élève")):
             if n:
                 bits.append(f"{n} {one if n == 1 else many}")
@@ -681,8 +684,10 @@ class ReviewDialog(Dialog):
             alerts = []
             if r["vide"]:
                 alerts.append(("À écrire.", "warn"))
+            if r["longue"]:
+                alerts.append((f"Un peu longue : {r['longueur']} caractères pour {mx} visés.", "warn"))
             if r["trop_long"]:
-                alerts.append((f"Trop longue : {r['longueur']} caractères pour {mx} au plus.", "bad"))
+                alerts.append((f"Trop longue : {r['longueur']} caractères pour {lim} au plus.", "bad"))
             for sent in r["repetees"]:
                 alerts.append((f"Phrase reprise dans plusieurs appréciations : « {sent} »", "warn"))
             if r["autres_prenoms"]:
@@ -698,7 +703,7 @@ class ReviewDialog(Dialog):
             note = exchange.note_text(r["note"])
             tk.Label(head, text=f"  {note}" if note else "", bg=P["surface"], fg=P["muted"]).pack(side="left")
             ttk.Button(head, text="Modifier…", command=lambda sid=r["id"]: self.edit(sid)).pack(side="right")
-            tk.Label(head, text=f"{r['longueur']} / {mx}", bg=P["surface"], fg=P["bad_text"] if r["trop_long"] else P["muted"]).pack(side="right", padx=8)
+            tk.Label(head, text=f"{r['longueur']} / {mx}", bg=P["surface"], fg=P["bad_text"] if r["trop_long"] else P["warn_text"] if r["longue"] else P["muted"]).pack(side="right", padx=8)
             lab = tk.Label(card, text=r["texte"] or "(pas encore écrite)", bg=P["surface"], fg=P["text"] if r["texte"] else P["muted"], justify="left", anchor="w",
                            wraplength=max(240, self.canvas.winfo_width() - 40), padx=8)
             lab.pack(fill="x", pady=(2, 2))

@@ -1,5 +1,6 @@
 // Tableau d'une classe, adapté au tactile : colonnes d'identité figées à gauche, défilement dans les deux sens, boutons de 38 px,
 // saisie directe des notes, fenêtres de saisie pour les textes longs. Mêmes colonnes et mêmes calculs que sur le PC.
+import { lengthLevel } from "../core/appreciation.js";
 import * as C from "../core/columns.js";
 import { isNumber, noteText } from "../core/exchange.js";
 import * as M from "../core/model.js";
@@ -78,9 +79,9 @@ function enterAdvance(app, td, commit) {
 }
 
 /** Commentaire / texte : fenêtre de saisie ; Entrée valide puis ouvre la fenêtre de l'élève suivant. */
-async function editText(app, td, { title, value, counter = null, save }) {
+async function editText(app, td, { title, value, counter = null, limit = null, save }) {
   let viaEnter = false;
-  const nv = await promptDialog({ title, multiline: true, value, counter, enterSubmits: () => { viaEnter = true; } });
+  const nv = await promptDialog({ title, multiline: true, value, counter, limit, enterSubmits: () => { viaEnter = true; } });
   if (nv === null) return;
   const text = nv.split(/\s+/).filter(Boolean).join(" ");
   if (viaEnter) app.pendingFocus = { ...below(td), open: true, until: Date.now() + 800 };
@@ -276,9 +277,10 @@ function cellFor(app, cls, s, col, dups, scale) {
       return h("td", { class: "xcheck" + (done ? " done" : "") }, h("button", { type: "button", "aria-pressed": done, onclick: () => { M.setExtra(s, col.key, sk, done ? null : true); app.commit(); } }, done ? "☑" : "☐"));
     }
     case "comment": {
-      const text = s.comms[sk] || "", max = app.values.appreciationMax;
-      const td = h("td", { class: "comm" + (Array.from(text).length > max ? " over" : "") }, h("div", { class: "txt" }, text));
-      td.onclick = () => editText(app, td, { title: `Commentaire de bulletin ${app.per.prefix}${t} — ${s.prenom} ${s.nom}`.trim(), value: text, counter: max, save: (v) => { s.comms[sk] = v; app.commit(); } });
+      const text = s.comms[sk] || "", max = app.values.appreciationMax, limit = app.values.appreciationLimite;
+      const level = lengthLevel(Array.from(text).length, max, limit);
+      const td = h("td", { class: "comm" + (level === "bad" ? " over" : level === "warn" ? " warn" : "") }, h("div", { class: "txt" }, text));
+      td.onclick = () => editText(app, td, { title: `Commentaire de bulletin ${app.per.prefix}${t} — ${s.prenom} ${s.nom}`.trim(), value: text, counter: max, limit, save: (v) => { s.comms[sk] = v; app.commit(); } });
       return td;
     }
     case "mots": return h("td", { class: "mots" }, keywordCell(app, s));

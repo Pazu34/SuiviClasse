@@ -36,8 +36,8 @@ export function openExport(app, cls) {
   function build() {
     const fields = fieldList.map(([k]) => k).filter((k) => checks[k].checked);
     if (!fields.length) { warn.textContent = "Cochez au moins un champ."; return null; }
-    const [text, tooLong] = X.buildExport(cls, fields, Number(period.value), header.checked, sep.value, app.values.appreciationMax, M.stats, per.prefix, per.word, extras);
-    warn.textContent = tooLong.length ? `⚠ Appréciation(s) de plus de ${app.values.appreciationMax} caractères (PRONOTE les refuserait ou les tronquerait) : ${tooLong.join(", ")}` : "";
+    const [text, tooLong] = X.buildExport(cls, fields, Number(period.value), header.checked, sep.value, Math.max(app.values.appreciationLimite, app.values.appreciationMax), M.stats, per.prefix, per.word, extras);
+    warn.textContent = tooLong.length ? `⚠ Appréciation(s) de plus de ${Math.max(app.values.appreciationLimite, app.values.appreciationMax)} caractères (au-delà de la limite fixée dans les préférences) : ${tooLong.join(", ")}` : "";
     return text;
   }
 

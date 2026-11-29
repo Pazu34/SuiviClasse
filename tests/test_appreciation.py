@@ -234,13 +234,24 @@ class RelectureTest(unittest.TestCase):
         common = "Très bon travail ce trimestre, il faut continuer."
         for s in e[:3]:
             s["comms"]["1"] = common
-        e[3]["comms"]["1"] = "Hugo aide Zoé, Al et Jean-Paul. " + "x" * 300
+        e[3]["comms"]["1"] = "Hugo aide Zoé, Al et Jean-Paul. " + "x" * 400
+        e[5]["comms"]["1"] = "Élève sérieuse. " + "y" * 150  # 166 caractères : dans la cible
+        e[6]["comms"]["1"] = "Bien. " + "z" * 290  # 296 caractères : un peu longue (entre 255 et 360)
         rows, sm = A.review(c, 1, 255)
-        self.assertEqual(sm, {"total": 7, "vides": 3, "trop_longs": 1, "repetees": 3, "prenoms": 1})
+        self.assertEqual((rows[5]["longue"], rows[5]["trop_long"]), (False, False))
+        self.assertEqual((rows[6]["longue"], rows[6]["trop_long"]), (True, False))
+        self.assertEqual((sm["vides"], sm["longues"]), (1, 1))
+        self.assertEqual(sm["trop_longs"], 1)  # e[3] : plus de 360 caractères
         self.assertEqual(rows[0]["repetees"], [common])
         self.assertEqual(rows[3]["autres_prenoms"], ["Hugo", "Zoé"])  # « Al » (2 lettres) et les prénoms composés sont ignorés
         self.assertTrue(rows[4]["vide"] and not rows[4]["trop_long"])
         self.assertEqual((rows[3]["trop_long"], rows[3]["longueur"] > 255), (True, True))
+
+    def test_niveaux_de_longueur(self):
+        self.assertEqual([A.length_level(n) for n in (0, 255, 256, 360, 361)], ["", "", "warn", "warn", "bad"])
+        self.assertEqual(A.length_level(300, 200, 250), "bad")
+        self.assertEqual(A.length_level(300, 400, 250), "", "la limite n'est jamais inférieure à la cible")
+        self.assertEqual(A.length_level(450, 400, 250), "bad")
 
     def test_pas_de_fausse_alerte(self):
         c = self.classe()

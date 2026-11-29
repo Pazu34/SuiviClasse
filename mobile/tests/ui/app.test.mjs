@@ -739,18 +739,23 @@ test("mots-clés automatiques (d'après les compteurs) et relecture de la classe
   await page.evaluate(() => {
     const e = app.state.classes[0].eleves, common = "Très bon travail ce trimestre, il faut continuer.";
     for (const s of e.slice(0, 3)) s.comms["1"] = common;
-    e[3].comms["1"] = "Zoé aide Lucas. " + "x".repeat(260);
+    e[3].comms["1"] = "Zoé aide Lucas. " + "x".repeat(400);
     e[4].comms["1"] = ""; e[5].comms["1"] = "Bien.";
+    e[6].comms["1"] = "Bon trimestre. " + "y".repeat(270);  // 285 caractères : au-delà des 255 visés, mais pas des 360 à ne pas dépasser
     app.commit();
   });
   await page.click('[aria-label="Menu"]');
   await page.click(".menu >> text=Relecture des appréciations…");
   await page.waitForSelector(".revcard");
   assert.equal(await page.locator(".revcard").count(), 8);
-  assert.match(await page.locator(".revsummary").textContent(), /8 élèves \(T1\) · \d+ à écrire · 1 trop longue · 3 avec une phrase répétée · 1 avec un prénom d'un autre élève/);
+  assert.match(await page.locator(".revsummary").textContent(), /8 élèves \(T1\) · \d+ à écrire · 1 un peu longue · 1 trop longue · 3 avec une phrase répétée · 1 avec un prénom d'un autre élève/);
   const emma = page.locator('.revcard:has(strong:text("DUBOIS Emma"))');
-  assert.match(await emma.textContent(), /Trop longue : 276 caractères pour 255 au plus/);
+  assert.match(await emma.textContent(), /Trop longue : 416 caractères pour 360 au plus/);
   assert.match(await emma.textContent(), /Prénom d'un autre élève dans le texte : Zoé, Lucas/);
+  assert.equal(await emma.locator(".revlen.over").count(), 1, "rouge au-delà de 360");
+  const longue = page.locator(".revcard:has(.revlen.warn)");
+  assert.equal(await longue.count(), 1, "orange entre 255 et 360");
+  assert.match(await longue.textContent(), /Un peu longue : 285 caractères pour 255 visés/);
   assert.match(await page.locator('.revcard:has(strong:text("ANDRÉ Léa"))').textContent(), /Phrase reprise dans plusieurs appréciations/);
   assert.match(await page.locator('.revcard:has(strong:text("FONTAINE Jules"))').textContent(), /À écrire|Bien\./);
   await page.locator(".revview input[type=checkbox]").check();

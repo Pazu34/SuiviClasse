@@ -114,14 +114,14 @@ export function alertDialog(message, title = "") {
 }
 
 /** Saisie d'un texte (ou d'un nombre) dans une fenêtre ; retourne la valeur validée ou null si annulé. */
-export function promptDialog({ title, label = "", value = "", multiline = false, numeric = false, hint = "", okLabel = "OK", validate = null, maxLength = null, counter = null, enterSubmits = null }) {
+export function promptDialog({ title, label = "", value = "", multiline = false, numeric = false, hint = "", okLabel = "OK", validate = null, maxLength = null, counter = null, limit = null, enterSubmits = null }) {
   return new Promise((resolve) => {
     let answered = false;
     const done = (v) => { if (!answered) { answered = true; resolve(v); } };
     const input = multiline ? h("textarea", { rows: 6, value, maxLength: maxLength || undefined }) : h("input", { type: "text", value, inputMode: numeric ? "decimal" : "text", enterKeyHint: "done" });
     const err = h("div", { class: "error" });
     const count = counter ? h("div", { class: "hint" }) : null;
-    const updateCount = () => { if (count) { const n = Array.from(input.value).length; count.textContent = `${n} / ${counter}`; count.style.color = n > counter ? "var(--bad-text)" : ""; } };
+    const updateCount = () => { if (count) { const n = Array.from(input.value).length; count.textContent = `${n} / ${counter}`; count.style.color = n > Math.max(limit || 0, counter) ? "var(--bad-text)" : n > counter ? "var(--warn-text)" : ""; } };
     input.addEventListener("input", updateCount);
     updateCount();
     const ctl = modal({ title, body: [label ? h("label", { class: "field" }, label) : null, input, count, hint ? h("div", { class: "hint" }, hint) : null, err],

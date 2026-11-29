@@ -13,13 +13,13 @@ PALETTES = {
     "clair": {
         "bg": "#f3f4f8", "surface": "#ffffff", "surface2": "#eceff6", "zebra": "#f8f9fc", "border": "#c9d0de",
         "text": "#1d2433", "muted": "#6b7385", "accent": "#2f5fd0", "accent_hover": "#244fb5", "accent_fg": "#ffffff",
-        "hover": "#dde3f0", "ok": "#d7f0df", "warn": "#ffe8c2", "bad": "#fad4d4", "bad_text": "#b3261e",
+        "hover": "#dde3f0", "ok": "#d7f0df", "warn": "#ffe8c2", "bad": "#fad4d4", "bad_text": "#b3261e", "warn_text": "#9a5b00",
         "danger": "#b3261e",
     },
     "sombre": {
         "bg": "#15171c", "surface": "#1e222a", "surface2": "#272c37", "zebra": "#222730", "border": "#454c5c",
         "text": "#e6e9ef", "muted": "#9aa3b2", "accent": "#7b9bff", "accent_hover": "#97b0ff", "accent_fg": "#0f1320",
-        "hover": "#363d4c", "ok": "#1f4a33", "warn": "#5a4521", "bad": "#5c2b2b", "bad_text": "#ff9b92",
+        "hover": "#363d4c", "ok": "#1f4a33", "warn": "#5a4521", "bad": "#5c2b2b", "bad_text": "#ff9b92", "warn_text": "#ffcb7a",
         "danger": "#ff9b92",
     },
 }

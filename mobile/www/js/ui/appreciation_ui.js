@@ -93,9 +93,10 @@ export function openAppreciations(app, cls, start = null, { onClose = null } = {
   const label = (s) => `${s.nom} ${s.prenom}`.trim();
 
   function updateCounter() {
-    const n = Array.from(collapse(text.value)).length, mx = app.values.appreciationMax;
-    counter.textContent = `${n} / ${mx} caractères`;
-    counter.style.color = n > mx ? "var(--bad-text)" : "";
+    const n = Array.from(collapse(text.value)).length, mx = app.values.appreciationMax, lim = Math.max(app.values.appreciationLimite, mx);
+    const level = A.lengthLevel(n, mx, lim);
+    counter.textContent = `${n} / ${mx} caractères` + (level === "bad" ? ` (à ne pas dépasser : ${lim})` : "");
+    counter.style.color = level === "bad" ? "var(--bad-text)" : level === "warn" ? "var(--warn-text)" : "";
   }
 
   function renderList() {
@@ -350,16 +351,17 @@ export function openBank(app, onClose = null) {
 /** Toutes les appréciations de la classe sur une page, avec les alertes : vide, trop longue, phrase reprise dans plusieurs
  *  appréciations, prénom d'un autre élève. « Modifier » ouvre l'assistant sur l'élève ; au retour la relecture est actualisée. */
 export function openReview(app, cls) {
-  const t = app.t, max = app.values.appreciationMax;
+  const t = app.t, max = app.values.appreciationMax, limit = Math.max(app.values.appreciationLimite, max);
   let only = false;
   const summary = h("div", { class: "revsummary" });
   const list = h("div", { class: "revlist" });
   const onlyBox = h("label", { class: "check small opt" }, h("input", { type: "checkbox", onchange: (e) => { only = e.target.checked; render(); } }), "Seulement les appréciations à revoir");
 
   function render() {
-    const [rows, sm] = A.review(cls, t, max);
+    const [rows, sm] = A.review(cls, t, max, limit);
     const bits = [`${sm.total} élèves (${app.per.prefix}${t})`];
     if (sm.vides) bits.push(`${sm.vides} à écrire`);
+    if (sm.longues) bits.push(`${sm.longues} ${sm.longues === 1 ? "un peu longue" : "un peu longues"}`);
     if (sm.trop_longs) bits.push(`${sm.trop_longs} ${sm.trop_longs === 1 ? "trop longue" : "trop longues"}`);
     if (sm.repetees) bits.push(`${sm.repetees} avec une phrase répétée`);
     if (sm.prenoms) bits.push(`${sm.prenoms} avec un prénom d'un autre élève`);
@@ -369,7 +371,8 @@ export function openReview(app, cls) {
     for (const r of rows) {
       const alerts = [];
       if (r.vide) alerts.push(["À écrire.", "warn"]);
-      if (r.trop_long) alerts.push([`Trop longue : ${r.longueur} caractères pour ${max} au plus.`, "bad"]);
+      if (r.longue) alerts.push([`Un peu longue : ${r.longueur} caractères pour ${max} visés.`, "warn"]);
+      if (r.trop_long) alerts.push([`Trop longue : ${r.longueur} caractères pour ${limit} au plus.`, "bad"]);
       for (const s of r.repetees) alerts.push([`Phrase reprise dans plusieurs appréciations : « ${s} »`, "warn"]);
       if (r.autres_prenoms.length) alerts.push([`Prénom d'un autre élève dans le texte : ${r.autres_prenoms.join(", ")}`, "bad"]);
       if (only && !alerts.length) continue;
@@ -377,7 +380,7 @@ export function openReview(app, cls) {
       const note = noteText(r.note);
       list.append(h("div", { class: "revcard", dataset: { sid: r.id } },
         h("div", { class: "revhead" }, h("strong", {}, `${r.nom} ${r.prenom}`.trim()), note ? h("span", { class: "muted" }, note) : null, h("span", { class: "grow" }),
-          h("span", { class: "revlen" + (r.trop_long ? " over" : "") }, `${r.longueur} / ${max}`),
+          h("span", { class: "revlen" + (r.trop_long ? " over" : r.longue ? " warn" : "") }, `${r.longueur} / ${max}`),
           h("button", { class: "btn small", type: "button", onclick: () => openAppreciations(app, cls, cls.eleves.find((s) => s.id === r.id), { onClose: render }) }, "Modifier…")),
         h("div", { class: "revtext" + (r.texte ? "" : " muted") }, r.texte || "(pas encore écrite)"),
         alerts.map(([msg, level]) => h("div", { class: "revalert " + level }, "⚠ " + msg))));

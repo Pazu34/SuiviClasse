@@ -93,6 +93,8 @@ export function renderPlan(app, cls, shell) {
       h("button", { class: "btn small icon", type: "button", "aria-label": "Agrandir", onclick: () => setZoom(zoomPct + 10) }, "+"),
       h("button", { class: "btn small", type: "button", onclick: fit }, "Ajuster")),
     h("button", { class: "btn small", type: "button", disabled: !plan || !salle, onclick: () => fillDialog(app, cls, plan, salle) }, "Répartir…"),
+    h("button", { class: "btn small", type: "button", "aria-pressed": String(state.ui.sansPlace !== false), dataset: { tool: "sansplace" }, title: "Afficher ou masquer la liste des élèves sans place",
+      onclick: () => { state.ui.sansPlace = state.ui.sansPlace === false; app.markUi(); app.requestRender(); } }, "Sans place"),
     h("button", { class: "btn small", type: "button", disabled: !plan || !Object.keys(plan.places).length, onclick: async () => {
       if (await confirmDialog("Retirer tous les élèves de leur place ?", { title: "Vider la répartition", okLabel: "Vider" })) { for (const k of Object.keys(plan.places)) delete plan.places[k]; commit(); }
     } }, "Vider"));
@@ -144,24 +146,41 @@ export function renderPlan(app, cls, shell) {
     return items;
   };
 
+  /** Taille des pastilles d'une place : la plus grande police pour laquelle toutes tiennent dans le rectangle ; chaque rangée est ensuite étirée sur toute
+   *  la largeur, et les rangées sur la hauteur (au plus 2 fois la hauteur naturelle : un peu de vide en bas). Si même la plus petite police ne suffit
+   *  pas : rangées pleines et pastille « ⋯ » pour le reste. Même méthode que sur le PC (PlanView._fit_chips). */
+  const fitChips = (texts, availW, availH, gap = 3) => {
+    const dims = (px) => ({ px, cw: Math.max(...texts.map((x) => measure(x, `${px}px system-ui, sans-serif`))) + 2 * Math.max(6, Math.round(px * 0.5)) + 2, ch: Math.round(px * 1.5) + 4 });
+    const split = (count, perRow) => { const rows = Math.ceil(count / perRow), k = Math.ceil(count / rows); return Array.from({ length: rows }, (_, i) => Math.min(k, count - i * k)); };
+    const rowH = (lines, ch) => Math.min(Math.floor((availH - gap * (lines.length - 1)) / lines.length), Math.round(ch * 2));
+    for (let px = 22; px >= 10; px--) {
+      const d = dims(px);
+      if (d.cw > availW) continue;
+      const lines = split(texts.length, Math.max(1, Math.floor((availW + gap) / (d.cw + gap))));
+      if (lines.length * d.ch + (lines.length - 1) * gap <= availH) return { ...d, lines, rowH: rowH(lines, d.ch), more: false };
+    }
+    const d = dims(10), perRow = Math.max(1, Math.floor((availW + gap) / (d.cw + gap))), cap = perRow * Math.max(1, Math.floor((availH + gap) / (d.ch + gap)));
+    const lines = split(Math.min(texts.length, cap), perRow);
+    return { ...d, lines, rowH: rowH(lines, d.ch), more: texts.length > cap };
+  };
+
   const buildChips = (s) => {
-    const labels = chipLabels(s).map((l) => ({ ...l, w: measure(l.text, chipFont) + 16 }));
-    const avail = sw - 10, rows = Math.max(1, Math.floor((sh - 30) / 31)), gap = 3, moreW = 38;  // deux rangées de pastilles sur une place de 92 px
-    // remplissage rangée par rangée : tout tient-il ? sinon on garde de la place pour la pastille « ⋯ »
-    const flow = (items, limit) => { let r = 0, used = 0, n = 0; for (const it of items) { if (used && used + gap + it.w > limit) { r++; used = 0; } if (r >= rows) break; used += (used ? gap : 0) + it.w; n++; } return n; };
-    let shown = labels.length;
-    if (flow(labels, avail) < labels.length) shown = flow([...labels.slice(0, labels.length), { w: moreW }].slice(0, labels.length + 1), avail) - 1;
-    while (shown > 0 && flow([...labels.slice(0, shown), { w: moreW }], avail) < shown + 1) shown--;
-    const els = labels.slice(0, shown).map((l) => h("button", { class: "pchip " + l.level, type: "button", "aria-label": l.col.title, dataset: { chip: l.col.key },
+    const labels = chipLabels(s);
+    if (!labels.length) return h("div", { class: "chips2" });
+    const gap = 3, fit = fitChips(labels.map((l) => l.text), sw - 10, sh - 32, gap);
+    const shown = fit.more ? fit.lines.reduce((a, b) => a + b, 0) - 1 : labels.length;
+    const style = { fontSize: fit.px + "px", padding: `0 ${Math.max(6, Math.round(fit.px * 0.5))}px`, minHeight: "0" };
+    const els = labels.slice(0, shown).map((l) => h("button", { class: "pchip " + l.level, type: "button", style, "aria-label": l.col.title, dataset: { chip: l.col.key },
       onpointerdown: (e) => e.stopPropagation(),
       onclick: (e) => {
         e.stopPropagation();
         if (l.col.kind === "grade") menu(e.currentTarget, counterMenuItems(s, l.col));
         else { M.addEvent(s, l.col.event, t, P.primaryIncrement(l.col.increments)); commit(); }
       } }, l.text));
-    if (shown < labels.length) els.push(h("button", { class: "pchip", type: "button", "aria-label": "Autres colonnes", onpointerdown: (e) => e.stopPropagation(),
+    if (fit.more) els.push(h("button", { class: "pchip", type: "button", style, "aria-label": "Autres colonnes", onpointerdown: (e) => e.stopPropagation(),
       onclick: (e) => { e.stopPropagation(); menu(e.currentTarget, labels.slice(shown).flatMap((l) => [{ header: `${l.col.icon || ""} ${l.col.title}`.trim() }, ...counterMenuItems(s, l.col)])); } }, "⋯"));
-    return h("div", { class: "chips2" }, els);
+    let i = 0;
+    return h("div", { class: "chips2" }, fit.lines.map((k) => { const row = els.slice(i, i + k); i += k; return h("div", { class: "chiprow", style: { height: fit.rowH + "px" } }, row); }));
   };
 
   const freeMenu = (anchor, pid) => {
@@ -192,6 +211,7 @@ export function renderPlan(app, cls, shell) {
 
   // ----- liste des élèves sans place
   const freeList = P.withoutPlace(plan, cls);
+  const sideShown = state.ui.sansPlace !== false;
   const side = h("div", { class: "sideplan" }, h("h4", {}, `Sans place (${freeList.length})`),
     freeList.map((s) => { const el = h("div", { class: "pupil", dataset: { sid: s.id } }, P.listName(s)); startDragOn(el, s, null); return el; }),
     h("p", { class: "hint" }, "Glissez un élève sur une place libre. Glissez un nom de la salle ici pour le retirer de sa place."));
@@ -250,7 +270,7 @@ export function renderPlan(app, cls, shell) {
   }
 
   wrap = h("div", { class: "canvaswrap" }, box);
-  root.append(h("div", { class: "planbody" }, wrap, side));
+  root.append(h("div", { class: "planbody" }, wrap, sideShown ? side : null));
   return root;
 }
 

@@ -45,11 +45,12 @@ class PlanView(ttk.Frame):
         self.drag = None            # glissement en cours : {"student", "origin", "active", "x", "y"}
         self.pending = None         # clic en attente de savoir si c'est un clic ou un glissement
         self._hover = None
+        self._chip_fonts = {}
+        self._more = False
         self._build_toolbar()
         body = ttk.Frame(self)
         body.pack(fill="both", expand=True)
-        side = ttk.Frame(body, padding=(8, 0, 0, 0))
-        side.pack(side="right", fill="y")
+        side = self.side = ttk.Frame(body, padding=(8, 0, 0, 0))
         self.lbl_free = ttk.Label(side, style="Bold.TLabel")
         self.lbl_free.pack(anchor="w", pady=(2, 4))
         self.free = tk.Listbox(side, width=24, activestyle="none", exportselection=False, highlightthickness=1,
@@ -64,6 +65,7 @@ class PlanView(ttk.Frame):
         self.vsb.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
         self.hsb.pack(fill="x")
+        self._show_side()
         c = self.canvas
         c.bind("<ButtonPress-1>", self.on_press)
         c.bind("<B1-Motion>", self.on_motion)
@@ -90,6 +92,21 @@ class PlanView(ttk.Frame):
     @property
     def zoom(self):
         return self.app.state["ui"].get("zoomPlan", 100) / 100
+
+    @property
+    def side_visible(self):
+        return self.app.state["ui"].get("sansPlace", True) is not False
+
+    def _show_side(self):
+        """Affiche ou masque le panneau « Sans place » (réglage mémorisé avec les données)."""
+        if self.side_visible:
+            self.side.pack(side="right", fill="y", before=self.vsb)
+        else:
+            self.side.pack_forget()
+
+    def toggle_side(self):
+        self.app.state["ui"]["sansPlace"] = bool(self.var_side.get())
+        self._show_side()
 
     def student(self, sid):
         return next((s for s in self.cls["eleves"] if s["id"] == sid), None)
@@ -130,6 +147,8 @@ class PlanView(ttk.Frame):
         ttk.Label(r2, text="%", style="Muted.TLabel").pack(side="left", padx=(2, 16))
         ttk.Button(r2, text="Répartir les élèves…", command=self.fill).pack(side="left", padx=2)
         ttk.Button(r2, text="Vider la répartition", command=self.clear).pack(side="left", padx=2)
+        self.var_side = tk.BooleanVar(value=self.side_visible)
+        ttk.Checkbutton(r2, text="Liste « Sans place »", variable=self.var_side, command=self.toggle_side).pack(side="left", padx=(16, 0))
 
     def _sync_toolbar(self):
         plans = self.cls.get("plans") or []
@@ -196,7 +215,6 @@ class PlanView(ttk.Frame):
 
     def _draw_chips(self, pid, s, cols, icons, t, x, y, w, h, dim):
         c = self.canvas
-        ch = self.f_chip.metrics("linespace") + 4
         labels = []
         for col in cols:
             if col.kind == "grade":  # note finale d'une colonne à niveaux ; « – » tant qu'aucune note ne compte
@@ -210,19 +228,68 @@ class PlanView(ttk.Frame):
             value, level = counter_state(self.app, col, s, t)
             icon = col.icon if icons and col.icon else P.initial_text(col.title)
             labels.append((col, f"{icon}{exchange.fmt_num(value)}", level))
-        cw = max((self.f_chip.measure(txt) for _, txt, _ in labels), default=30) + 10
-        per_row = max(1, int((w - 8) // (cw + 3)))
-        rows = max(1, int((h - 2) // (ch + 3)))
-        capacity = per_row * rows
-        shown, more = (labels, []) if len(labels) <= capacity else (labels[:capacity - 1], labels[capacity - 1:])
-        items = [("chip", col, txt, level) for col, txt, level in shown] + ([("more", None, "⋯", "")] if more else [])
-        for i, (kind, col, txt, level) in enumerate(items):
-            cx, cy = x + 5 + (i % per_row) * (cw + 3), y + (i // per_row) * (ch + 3)
-            fill = PAL[LEVEL_COLORS[level]] if level else PAL["surface2"]
-            tag = f"chip:{pid}:{col.key}" if kind == "chip" else f"more:{pid}"
-            c.create_rectangle(cx, cy, cx + cw, cy + ch, fill=PAL["bg"] if dim else fill, outline=PAL["border"], tags=("chip", tag, f"seat:{pid}"))
-            c.create_text(cx + cw / 2, cy + ch / 2, text=txt, fill=PAL["muted"] if dim else PAL["text"], font=self.f_chip,
-                          tags=("chip", tag, f"seat:{pid}"))
+        texts = [txt for _, txt, _ in labels]
+        if not texts:
+            return
+        font, cw, ch, lines, row_h = self._fit_chips(texts, w - 10, h - 2)
+        items = [("chip", col, txt, level) for col, txt, level in labels]
+        if self._more:  # trop de pastilles pour la place : les dernières passent derrière « ⋯ »
+            items = items[:sum(lines) - 1] + [("more", None, "⋯", "")]
+        gap, i = 3, 0
+        for r, k in enumerate(lines):  # chaque rangée remplit la largeur de la place ; les pastilles d'une rangée ont la même largeur
+            width = (w - 10 - gap * (k - 1)) / k
+            for j in range(k):
+                kind, col, txt, level = items[i]
+                i += 1
+                cx, cy = x + 5 + j * (width + gap), y + r * (row_h + gap)
+                fill = PAL[LEVEL_COLORS[level]] if level else PAL["surface2"]
+                tag = f"chip:{pid}:{col.key}" if kind == "chip" else f"more:{pid}"
+                c.create_rectangle(cx, cy, cx + width, cy + row_h, fill=PAL["bg"] if dim else fill, outline=PAL["border"], tags=("chip", tag, f"seat:{pid}"))
+                c.create_text(cx + width / 2, cy + row_h / 2, text=txt, fill=PAL["muted"] if dim else PAL["text"], font=font,
+                              tags=("chip", tag, f"seat:{pid}"))
+
+    def _chip_font(self, px):
+        if px not in self._chip_fonts:
+            self._chip_fonts[px] = tkfont.Font(family=tkfont.nametofont("TkDefaultFont").actual("family"), size=-px)
+        return self._chip_fonts[px]
+
+    def _fit_chips(self, texts, w, h, gap=3):
+        """Taille des pastilles d'une place : la plus grande police pour laquelle toutes tiennent dans le rectangle (w × h) ; chaque rangée est
+        ensuite étirée sur toute la largeur et les rangées sur la hauteur (au plus 2 fois la hauteur naturelle : un peu de vide en bas).
+        Si même la plus petite police ne suffit pas : rangées pleines et pastille « ⋯ » pour le reste.
+        Retourne (police, largeur d'une pastille, hauteur, pastilles par rangée, hauteur d'une rangée) ; self._more indique la pastille « ⋯ »."""
+        z = self.zoom
+        lo, hi = max(8, round(10 * z)), max(8, round(22 * z))
+        n = len(texts)
+        self._more = False
+        if n == 0:
+            return self.f_chip, 0, 0, [], 0
+
+        def dims(px):
+            font = self._chip_font(px)
+            cw = max(font.measure(t) for t in texts) + 2 * max(4, round(px * 0.45)) + 2
+            return font, cw, font.metrics("linespace") + max(4, round(px * 0.35))
+
+        def lines_for(count, per_row):
+            rows = -(-count // per_row)
+            k = -(-count // rows)  # rangées équilibrées : 5 pastilles sur 2 rangées = 3 + 2
+            return [min(k, count - i * k) for i in range(rows)]
+
+        for px in range(hi, lo - 1, -1):
+            font, cw, ch = dims(px)
+            if cw > w:
+                continue
+            per_row = max(1, int((w + gap) // (cw + gap)))
+            lines = lines_for(n, per_row)
+            if len(lines) * ch + (len(lines) - 1) * gap <= h:
+                return font, cw, ch, lines, min(int((h - gap * (len(lines) - 1)) / len(lines)), int(ch * 2))
+        font, cw, ch = dims(lo)
+        per_row = max(1, int((w + gap) // (cw + gap)))
+        rows = max(1, int((h + gap) // (ch + gap)))
+        cap = per_row * rows
+        self._more = n > cap
+        lines = lines_for(min(n, cap), per_row)
+        return font, cw, ch, lines, min(int((h - gap * (len(lines) - 1)) / len(lines)), int(ch * 2)) if lines else ch
 
     def _empty_message(self, cur):
         c = self.canvas
@@ -270,7 +337,7 @@ class PlanView(ttk.Frame):
 
     def _over_free_list(self, e):
         f = self.free
-        return f.winfo_rootx() <= e.x_root <= f.winfo_rootx() + f.winfo_width() and f.winfo_rooty() <= e.y_root <= f.winfo_rooty() + f.winfo_height()
+        return f.winfo_ismapped() and f.winfo_rootx() <= e.x_root <= f.winfo_rootx() + f.winfo_width() and f.winfo_rooty() <= e.y_root <= f.winfo_rooty() + f.winfo_height()
 
     def _hit(self, e):
         """Ce qui est cliqué : ('chip', place, clé de colonne) | ('more', place) | ('name', place) | ('seat', place) | None."""

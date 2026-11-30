@@ -29,7 +29,7 @@ def level_of(label):
 
 
 def fix_fraction(raw):
-    """« 01/01/26 » -> « 1/1 » : en copiant, PRONOTE (ou le tableur) prend une fraction comme 1/1 ou 3/4 pour une date ; on la rétablit."""
+    """« 01/01/26 » -> « 1/1 » : en passant par un tableur (Excel, LibreOffice Calc), une fraction comme 1/1 ou 3/4 est prise pour une date ; on la rétablit."""
     m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/\d{2,4}", raw.strip())
     return f"{int(m.group(1))}/{int(m.group(2))}" if m else raw.strip()
 

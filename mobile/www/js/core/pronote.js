@@ -18,7 +18,7 @@ export function levelOf(label) {
   return null;
 }
 
-/** « 01/01/26 » -> « 1/1 » : en copiant, PRONOTE (ou le tableur) prend une fraction comme 1/1 ou 3/4 pour une date ; on la rétablit. */
+/** « 01/01/26 » -> « 1/1 » : en passant par un tableur (Excel, LibreOffice Calc), une fraction comme 1/1 ou 3/4 est prise pour une date ; on la rétablit. */
 export function fixFraction(raw) {
   const s = raw.trim(), m = /^(\d{1,2})\/(\d{1,2})\/\d{2,4}$/.exec(s);
   return m ? `${parseInt(m[1], 10)}/${parseInt(m[2], 10)}` : s;

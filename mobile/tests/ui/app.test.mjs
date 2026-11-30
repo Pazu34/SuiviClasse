@@ -1034,3 +1034,41 @@ test("import depuis PRONOTE (saisie des appréciations) : barres de niveaux, chi
   noErrors(page);
   await page.context().close();
 });
+
+test("plan de classe : panneau « Sans place » masquable, pastilles ajustées à la place", async () => {
+  const page = await env.page();
+  await createVault(page);
+  await page.click('.seg button:has-text("Plan de classe")');
+  await page.waitForSelector(".seat");
+  // le panneau est affiché par défaut ; le bouton le masque, puis le réaffiche (réglage mémorisé dans les données)
+  assert.equal(await page.locator(".sideplan").count(), 1);
+  const wide = (await page.locator(".canvaswrap").boundingBox()).width;
+  await page.click('.plantools [data-tool="sansplace"]');
+  assert.equal(await page.locator(".sideplan").count(), 0);
+  assert.equal(await page.evaluate(() => app.state.ui.sansPlace), false);
+  assert.ok((await page.locator(".canvaswrap").boundingBox()).width > wide + 150, "la salle gagne la place du panneau");
+  await shot(page, "plan-sans-panneau");
+  await page.click('.plantools [data-tool="sansplace"]');
+  assert.equal(await page.locator(".sideplan").count(), 1);
+  // pastilles : toutes dans la place, plus grandes que les 13 px d'avant, et elles occupent l'essentiel du rectangle sous le nom
+  const seat = page.locator('.seat:has(.nm:text("Jules Fontaine"))');
+  const sb = await seat.boundingBox(), chips = await seat.locator(".pchip").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, parseFloat(getComputedStyle(e).fontSize)]; }));
+  assert.ok(chips.length >= 3);
+  for (const [x, y, w, h] of chips) assert.ok(x >= sb.x && y >= sb.y && x + w <= sb.x + sb.width + 1 && y + h <= sb.y + sb.height + 1, "pastille dans la place");
+  assert.ok(chips.every((c) => c[4] > 13), "police agrandie : " + chips.map((c) => c[4]));
+  const nm = await seat.locator(".nm").boundingBox(), below = sb.width * (sb.y + sb.height - (nm.y + nm.height));
+  const used = chips.reduce((a, c) => a + c[2] * c[3], 0);
+  assert.ok(used / below > 0.6, "pastilles : " + Math.round((100 * used) / below) + " % de l'espace sous le nom");
+  // beaucoup de colonnes : la police diminue, et si cela ne suffit pas « ⋯ » regroupe le reste
+  await page.evaluate(() => {
+    const cs = [];
+    for (let i = 0; i < 12; i++) cs.push({ id: "c_x" + i, titre: "Compteur " + i, emoji: "★", type: "compteur", increments: [1], visible: true });
+    app.state.settings.colonnes = cs; app.commit();
+  });
+  await page.waitForSelector('.seat .pchip[aria-label="Autres colonnes"]');
+  const small = await seat.locator(".pchip").first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  assert.ok(small <= 12, "police réduite : " + small);
+  await shot(page, "plan-beaucoup-de-pastilles");
+  noErrors(page);
+  await page.context().close();
+});

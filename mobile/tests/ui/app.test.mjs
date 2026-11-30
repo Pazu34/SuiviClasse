@@ -978,3 +978,59 @@ test("appréciations : accord corrigé, pistes de progrès, conseils modifiables
   noErrors(page);
   await page.context().close();
 });
+
+test("import depuis PRONOTE (saisie des appréciations) : barres de niveaux, chiffres, appréciation reprise", async () => {
+  const page = await env.page();
+  await createVault(page);
+  // tableau copié depuis PRONOTE : les fractions 1/1 y sont devenues des dates, le niveau de maîtrise est un texte « n Libellé »
+  const copie = [
+    "Élève\tH.Abs.\tRet.\tN.Notes\tMoy.\tEval.\tÉvaluations\tApp. A : Appréciations",
+    "ANDRÉ Léa\t\t\t01/01/26\t14,5\t01/01/26\t1 Maîtrise fragile, 1 Maîtrise satisfaisante, 2 Très bonne maîtrise\tAppréciation écrite dans PRONOTE",
+    "BERNARD Zoé\t3h00\t2\t03/04/26\t9\t02/05/26\t1 Maîtrise insuffisante, 2 Maîtrise fragile, 1 Maîtrise satisfaisante\t",
+    "INCONNU Paul\t\t\t\t12\t\t4 Maîtrise fragile\t",
+  ].join("\r\n");
+  await page.evaluate(() => { app.state.classes[0].eleves.find((x) => x.nom === "ANDRÉ").comms["1"] = ""; app.commit(); });  // Léa n'a pas encore d'appréciation
+  await page.click("text=✍ Appréciations");
+  await page.waitForSelector(".apprview .appstu");
+  assert.equal(await page.locator(".pnbar").count(), 0, "rien à afficher avant l'import");
+  await page.click("footer .btn >> text=Importer de PRONOTE…");
+  await page.fill('[aria-label="Tableau PRONOTE"]', copie);
+  assert.match(await page.locator(".dialog").last().textContent(), /3 élève\(s\) lus dans le tableau · 2 reconnus dans la classe Test · non reconnus \(ignorés\) : INCONNU Paul/);
+  await page.locator(".dialog").last().locator("label.check:has-text('quand celle de la classe est vide') input").first().check();
+  await page.locator(".dialog").last().locator("footer .btn.primary").click();
+  await page.waitForSelector("h3:has-text('Import depuis PRONOTE')");
+  const msg = await page.locator(".dialog").last().textContent();
+  assert.match(msg, /reprises pour 2 élève\(s\)/);
+  assert.match(msg, /1 appréciation\(s\) reprise\(s\)/);
+  assert.match(msg, /Non reconnus : INCONNU Paul/);
+  await page.locator(".dialog").last().locator("footer .btn.primary").click();  // OK
+  // Léa : chiffres, barre jaune / vert clair / vert foncé proportionnelle (1, 1, 2), légende, appréciation reprise dans la zone de saisie
+  assert.match(await page.locator(".appname").textContent(), /ANDRÉ Léa/);
+  assert.match(await page.locator(".pnline").textContent(), /PRONOTE · moyenne 14,5 · notes 1\/1 · évaluations 1\/1/);
+  const segs = await page.$$eval(".pnseg", (s) => s.map((x) => [x.style.flexGrow, x.style.backgroundColor]));
+  assert.deepEqual(segs, [["1", "rgb(255, 215, 0)"], ["1", "rgb(60, 176, 67)"], ["2", "rgb(0, 128, 0)"]]);
+  assert.match(await page.locator(".pnlegend").textContent(), /1 Maîtrise fragile.*1 Maîtrise satisfaisante.*2 Très bonne maîtrise/);
+  assert.equal(await page.locator(".apptext").inputValue(), "Appréciation écrite dans PRONOTE");
+  assert.equal(await page.locator(".pnapp").count(), 0, "déjà reprise : pas de bouton");
+  // Zoé : absences, retards, barre rouge / jaune / vert clair ; elle a une appréciation de la classe : celle de PRONOTE est vide
+  await page.locator(".appstu", { hasText: "BERNARD Zoé" }).click();
+  assert.match(await page.locator(".pnline").textContent(), /moyenne 9 · absences 3h00 · retards 2 · notes 3\/4 · évaluations 2\/5/);
+  assert.deepEqual(await page.$$eval(".pnseg", (s) => s.map((x) => x.style.backgroundColor)), ["rgb(255, 0, 0)", "rgb(255, 215, 0)", "rgb(60, 176, 67)"]);
+  assert.match(await page.locator(".apptext").inputValue(), /Participe volontiers/);
+  // les données sont enregistrées dans l'élève (période 1), et la moyenne n'a pas été reprise dans la note
+  const stored = await page.evaluate(() => { const s = app.state.classes[0].eleves.find((x) => x.nom === "BERNARD"); return [s.pronote["1"], s.notes["1"]]; });
+  assert.equal(stored[0].abs, "3h00");
+  assert.deepEqual(stored[0].evals, [["Maîtrise insuffisante", 1], ["Maîtrise fragile", 2], ["Maîtrise satisfaisante", 1]]);
+  assert.equal(stored[1], 11, "note de la classe inchangée");
+  // appréciation de PRONOTE différente de celle de la classe : « Utiliser » la reprend (sans rien écraser avant)
+  await page.evaluate(() => { app.state.classes[0].eleves.find((x) => x.nom === "BERNARD").pronote["1"].app = "Autre texte venu de PRONOTE."; });
+  await page.locator(".appstu", { hasText: "ANDRÉ Léa" }).click();
+  await page.locator(".appstu", { hasText: "BERNARD Zoé" }).click();
+  assert.match(await page.locator(".pnapp").textContent(), /Appréciation dans PRONOTE : Autre texte venu de PRONOTE\./);
+  assert.match(await page.locator(".apptext").inputValue(), /Participe volontiers/);
+  await page.click(".pnapp .btn");
+  assert.equal(await page.locator(".apptext").inputValue(), "Autre texte venu de PRONOTE.");
+  await shot(page, "import-pronote");
+  noErrors(page);
+  await page.context().close();
+});

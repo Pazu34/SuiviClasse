@@ -7,6 +7,7 @@ from tkinter import messagebox, ttk
 from .. import appreciation as A
 from .. import columns, exchange
 from .dialogs import Dialog, student_remarks, student_summary
+from .pronote_dialog import PronoteImportDialog, PronotePanel
 from .table import Tooltip
 from .theme import P
 
@@ -100,7 +101,8 @@ class AppreciationDialog(Dialog):
         self.minsize(900, 560)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.buttons(("Fermer", self.close, "right"), ("Enregistrer et suivant ▶", self.save_next, "right"), ("Enregistrer", self.save, "right"),
-                     ("Phrases types et mots-clés…", self.edit_bank, "left"), ("Relecture de la classe…", self.open_review, "left"))
+                     ("Phrases types et mots-clés…", self.edit_bank, "left"), ("Relecture de la classe…", self.open_review, "left"),
+                     ("Importer de PRONOTE…", self.import_pronote, "left"))
         self.bind("<Control-Return>", lambda e: self.save_next())
 
         top = ttk.Frame(self, padding=(10, 8, 10, 0))
@@ -144,6 +146,8 @@ class AppreciationDialog(Dialog):
         self.infos.pack(anchor="w")
         self.remarks = ttk.Label(right, wraplength=720, justify="left")  # colonnes de texte libre (« Observation »…)
         self.remarks.pack(anchor="w", pady=(2, 0))
+        self.pronote = PronotePanel(right, self.use_pronote)  # moyenne, absences, niveaux de maîtrise… copiés depuis PRONOTE
+        self.pronote.pack(fill="x", pady=(4, 0))
         ttk.Label(right, text="Mots-clés notés pendant la période (cliquer = une fois de plus)", font=("TkDefaultFont", 9, "bold")).pack(anchor="w", pady=(8, 0))
         self.kwbar = KeywordBar(right, app, self.students[self.index] if self.students else {"events": []}, on_change=self.refresh_suggestions, auto=True)
         self.kwbar.pack(fill="x")
@@ -232,6 +236,7 @@ class AppreciationDialog(Dialog):
         infos = " · ".join(x.strip() for x in s["infos"].splitlines() if x.strip())
         self.infos.configure(text=f"⚠ {infos}" if infos else "")
         self.remarks.configure(text="\n".join(f"👁 {titre} : {text}" for titre, text in student_remarks(self.app, s, t)))
+        self.pronote.set((s.get("pronote") or {}).get(str(t)), s["comms"].get(str(t), ""))
         self.kwbar.set_student(s)
         self.text.delete("1.0", "end")
         self.text.insert("1.0", s["comms"].get(str(t), ""))
@@ -396,6 +401,25 @@ class AppreciationDialog(Dialog):
     def open_review(self):
         self.save()
         ReviewDialog(self.app, self.cls)
+
+    def import_pronote(self):
+        self.save()
+        PronoteImportDialog(self.app, self, self.cls, self.t, on_done=self.after_pronote)
+
+    def after_pronote(self):
+        """Retour de l'import : la liste (✓) et l'élève affiché reflètent les données reprises."""
+        self.fill_tree()
+        self.show(self.index)
+
+    def use_pronote(self, text):
+        """« Utiliser » : l'appréciation saisie dans PRONOTE remplace le texte en cours (annulable avec Ctrl+Z)."""
+        self.text.edit_separator()
+        self.text.delete("1.0", "end")
+        self.text.insert("1.0", text)
+        self.text.edit_separator()
+        self.update_counter()
+        self.update_strip()
+        self.refresh_suggestions()
 
     def edit_bank(self):
         BankDialog(self.app, self, on_close=self.refresh_all)

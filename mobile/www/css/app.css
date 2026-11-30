@@ -311,6 +311,11 @@ td.xcheck.done { background: var(--ok) !important; }
 .appfacts { margin: 4px 0 0; font-size: .92em; }
 .appinfos { color: var(--bad-text); font-size: .92em; }
 .appremarks { font-size: .92em; margin-top: 2px; }
+.pnpanel { margin-top: 6px; font-size: .92em; }
+.pnbar { display: flex; height: 16px; margin: 4px 0 3px; border-radius: 3px; overflow: hidden; background: var(--surface2); }
+.pnseg { flex-basis: 0; min-width: 4px; border-right: 2px solid var(--surface); } .pnseg:last-child { border-right: 0; }
+.pnlegend { display: flex; flex-wrap: wrap; gap: 4px 14px; } .pnlegend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+.pnapp { display: flex; align-items: center; gap: 10px; margin-top: 6px; } .pnapp span { flex: 1 1 auto; }
 .sgrp { margin: 8px 0 2px; }
 .sgt { font-size: .82em; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
 .phrase { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 9px 12px; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); line-height: 1.3; }

@@ -5,6 +5,7 @@ import { py } from "./helpers.mjs";
 import * as M from "../www/js/core/model.js";
 import * as P from "../www/js/core/plan.js";
 import * as X from "../www/js/core/exchange.js";
+import * as PN from "../www/js/core/pronote.js";
 
 const same = (a, b, msg) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg);
 const bare = (x) => JSON.parse(JSON.stringify(x, (k, v) => (k === "id" || k === "date" ? undefined : v)));
@@ -458,4 +459,48 @@ import json, sys
 from suiviclasse import appreciation as A
 print(json.dumps([A.suggestions({}, s, 1, 20) for s in json.load(sys.stdin)]))`, students);
   students.forEach((s, i) => same(A.suggestions({}, s, 1, 20), sg[i], `pistes ${i}`));
+});
+
+test("saisie des appréciations de PRONOTE : lecture, association, import et barres de niveaux identiques au Python", () => {
+  const copie = [
+    "Élève\tH.Abs.\tRet.\tN.Notes\tMoy.\tEval.\tÉvaluations\tApp. A : Appréciations",
+    "NOM1 Prénom1\t\t\t01/01/26\t14,5\t01/01/26\t1 Maîtrise fragile, 1 Maîtrise satisfaisante, 2 Très bonne maîtrise\tÉventuelle appréciation déjà entrée",
+    "NOM2 Prénom2\t\t\t01/01/26\t9,5\t01/01/26\t4 Maîtrise fragile\t",
+    "NOM2 Prénom2\t3h00\t2\t03/04/26\t9\t02/05/26\t1 Maîtrise insuffisante, 2 Maîtrise fragile, 1 Non évalué, 1 Très bonne maîtrise\t",
+    "prénom4 nom4\t\t\t\tabs\t\t\t\"Texte, avec\nretour\"",
+    "INCONNU Zoé\t\t\t\t12\t\t\t",
+    "",
+  ].join("\r\n");
+  const mk = () => ({ nom: "6A", eleves: [["NOM1", "Prénom1", "Déjà"], ["NOM2", "Prénom2"], ["NOM2", "Prénom2"], ["NOM4", "Prénom4"], ["NOM5", "X"]]
+    .map(([nom, prenom, comm], i) => ({ id: "s" + i, nom, prenom, notes: { 1: null, 2: i === 1 ? 11 : null, 3: i === 0 ? "a" : null }, comms: { 1: comm || "", 2: "", 3: "" } })) });
+  const cases = [[1, true, false], [2, false, true], [3, true, true]];
+  const out = py(`
+import json, sys
+from suiviclasse import pronote as PN
+from suiviclasse.exchange import fmt_num
+d = json.load(sys.stdin)
+parsed = PN.parse(d["copie"])
+res = {"parsed": parsed, "runs": []}
+for t, a, m in d["cases"]:
+    cls = d["cls"]
+    import copy
+    cls = copy.deepcopy(cls)
+    rep = PN.apply(cls, parsed["rows"], t, a, m)
+    res["runs"].append([rep, cls["eleves"]])
+res["seg"] = [PN.segments(r) for r in parsed["rows"]]
+res["sum"] = [PN.summary(r, fmt_num) for r in parsed["rows"]]
+res["match"] = [[s["id"] if s else None for s, _ in PN.match(d["cls"], parsed["rows"])]]
+print(json.dumps(res))`, { copie, cls: mk(), cases });
+  const parsed = PN.parse(copie);
+  same(parsed, out.parsed, "lecture");
+  cases.forEach(([t, a, m], i) => {
+    const cls = JSON.parse(JSON.stringify(mk()));
+    const rep = PN.apply(cls, parsed.rows, t, a, m);
+    same([rep, cls.eleves], out.runs[i], `import ${t}/${a}/${m}`);
+  });
+  same(parsed.rows.map((r) => PN.segments(r)), out.seg, "barres");
+  same(parsed.rows.map((r) => PN.summary(r, X.fmtNum)), out.sum, "résumés");
+  same([PN.match(mk(), parsed.rows).map(([s]) => (s ? s.id : null))], out.match, "association");
+  assert.equal(parsed.rows.length, 5);
+  assert.throws(() => PN.parse("bonjour"), /non reconnu/);
 });

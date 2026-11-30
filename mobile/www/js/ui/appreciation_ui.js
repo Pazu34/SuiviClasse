@@ -7,6 +7,7 @@ import { noteText } from "../core/exchange.js";
 import * as M from "../core/model.js";
 import { fmtNum } from "../core/util.js";
 import { alertDialog, confirmDialog, h, menu, modal, promptDialog, select } from "./dom.js";
+import { openPronoteImport, pronotePanel } from "./pronote_ui.js";
 import { statsText } from "./student.js";
 
 const TONE_CLASS = { "+": "pos", "-": "neg", "=": "neu" };
@@ -79,6 +80,7 @@ export function openAppreciations(app, cls, start = null, { onClose = null } = {
   const facts = h("div", { class: "appfacts muted" });
   const infos = h("div", { class: "appinfos" });
   const remarks = h("div", { class: "appremarks" }); // colonnes de texte libre (« Observation »…)
+  const pronoteHolder = h("div", {}); // données copiées de PRONOTE : moyenne, absences, niveaux de maîtrise…
   const kwHolder = h("div", {});
   const phraseBox = h("div", { class: "appsugg" });
   const text = h("textarea", { rows: 5, "aria-label": "Appréciation", class: "apptext" });
@@ -157,6 +159,7 @@ export function openAppreciations(app, cls, start = null, { onClose = null } = {
     remarks.replaceChildren(...C.customs(app.state.settings).filter((c) => c.visible && c.type === "texte")
       .map((c) => [c.titre, collapse(String(M.extraValue(s, c, t) || ""))]).filter(([, v]) => v)
       .map(([titre, v]) => h("div", {}, `👁 ${titre} : ${v}`)));
+    pronoteHolder.replaceChildren(pronotePanel((s.pronote || {})[k], s.comms[k] || "", usePronote));
     kwHolder.replaceChildren(keywordBar(app, s, renderSuggestions, { auto: true }));
     text.value = s.comms[k] || "";
     updateStrip();
@@ -164,6 +167,15 @@ export function openAppreciations(app, cls, start = null, { onClose = null } = {
     renderList();
     renderSuggestions();
     updateCounter();
+  }
+
+  /** « Utiliser » : l'appréciation saisie dans PRONOTE remplace le texte en cours. */
+  function usePronote(v) {
+    text.value = v;
+    used = new Set();
+    updateCounter();
+    updateStrip();
+    renderSuggestions();
   }
 
   function save() {
@@ -216,7 +228,7 @@ export function openAppreciations(app, cls, start = null, { onClose = null } = {
   const main = h("div", { class: "appmain" },
     h("div", { class: "apphead" }, nameEl, genreSeg, genreHint, h("span", { class: "grow" }), progress,
       h("button", { class: "btn small", type: "button", onclick: () => openAdvice(app) }, "💡 Conseils")),
-    facts, infos, remarks,
+    facts, infos, remarks, pronoteHolder,
     h("h4", {}, "Mots-clés notés pendant la période (toucher = une fois de plus)"), kwHolder,
     h("h4", {}, "Phrases proposées (toucher pour ajouter à l'appréciation)"), phraseBox,
     h("div", { class: "approw" }, h("h4", { style: { margin: 0 } }, "Appréciation"), h("span", { class: "grow" }), option("appPredictif", "Prédiction (Tab)"),
@@ -227,6 +239,7 @@ export function openAppreciations(app, cls, start = null, { onClose = null } = {
   ctl = modal({ title: `Appréciations — ${cls.nom} · ${app.per.prefix}${t}`, size: "xl", onClose, body: h("div", { class: "apprview" }, list, main), actions: [
     { label: "Phrases types et mots-clés…", left: true, close: false, onClick: () => openBank(app, () => { loadAids(); show(index); }) },
     { label: "Relecture de la classe…", left: true, close: false, onClick: () => { save(); openReview(app, cls); } },
+    { label: "Importer de PRONOTE…", left: true, close: false, onClick: () => { save(); openPronoteImport(app, cls, t, () => { renderList(); show(index); }); } },
     { label: "◀ Précédent", close: false, onClick: () => { save(); if (index > 0) show(index - 1); } },
     { label: "Enregistrer", close: false, onClick: () => save() },
     { label: "Enregistrer et suivant ▶", kind: "primary", close: false, onClick: () => { save(); if (index + 1 < students.length) show(index + 1); } },
